@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WORMSURVE - Queue (FIFO) Survival Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #1a1b41;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .frame {
+      background: #d9f28b;
+      border: 5px solid #1a1b41;
+      border-radius: 28px;
+      padding: 18px 24px 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+      max-width: 860px;
+      width: 100%;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      gap: 12px;
+    }
+    .btn-home {
+      background: #ffffff;
+      color: #1a1b41;
+      border: 3px solid #1a1b41;
+      border-radius: 999px;
+      padding: 8px 20px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .btn-home:hover { transform: scale(1.04); }
+    .banner {
+      background: #f97316;
+      color: #ffffff;
+      border: 3px solid #1a1b41;
+      border-radius: 999px;
+      padding: 8px 48px;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      margin: 0 auto;
+    }
+    .main {
+      display: flex;
+      gap: 24px;
+      align-items: stretch;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .arena-wrap {
+      position: relative;
+      background: #8b4513;
+      border: 4px solid #1a1b41;
+      border-radius: 16px;
+      padding: 12px;
+      transition: background 0.15s;
+    }
+    .arena-wrap.hit { background: #dc2626; }
+    canvas {
+      display: block;
+      border: 2px solid #1a1b41;
+      border-radius: 6px;
+      background: #9cf0b2;
+    }
+    .overlay {
+      position: absolute;
+      inset: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .overlay.active { pointer-events: auto; }
+    .modal {
+      background: #fff8f0;
+      border: 4px solid #1a1b41;
+      border-radius: 22px;
+      padding: 28px 32px;
+      text-align: center;
+      max-width: 360px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+    }
+    .modal h2 {
+      font-size: 28px;
+      font-weight: 900;
+      margin-bottom: 10px;
+      color: #f97316;
+    }
+    .modal.gameover h2 { color: #dc2626; }
+    .modal p {
+      color: #1a1b41;
+      font-weight: 600;
+      font-size: 15px;
+      line-height: 1.5;
+      margin-bottom: 20px;
+    }
+    .btn-play {
+      background: #f97316;
+      color: #ffffff;
+      border: 3px solid #1a1b41;
+      border-radius: 16px;
+      padding: 12px 28px;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-play:hover { background: #ea580c; }
+    .status {
+      background: #fff8f0;
+      border: 3px solid #1a1b41;
+      border-radius: 20px;
+      width: 230px;
+      padding: 28px 18px 18px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .status-hdr {
+      position: absolute;
+      top: -16px;
+      background: #f97316;
+      color: #ffffff;
+      border: 3px solid #1a1b41;
+      border-radius: 999px;
+      padding: 4px 28px;
+      font-weight: 800;
+      font-size: 16px;
+    }
+    .timer-box {
+      background: #1a1b41;
+      color: #facc15;
+      font-family: 'Consolas', monospace;
+      font-size: 34px;
+      font-weight: 800;
+      width: 100%;
+      text-align: center;
+      padding: 10px 0;
+      border-radius: 14px;
+      margin: 10px 0 22px;
+    }
+    .stat-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      font-weight: 700;
+      font-size: 17px;
+      color: #1a1b41;
+      margin-bottom: 14px;
+      padding-left: 8px;
+    }
+    .dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid #1a1b41;
+      flex-shrink: 0;
+    }
+    .dot.red { background: #ef4444; }
+    .dot.yellow { background: #facc15; }
+    .queue-title {
+      color: #8b4513;
+      font-weight: 800;
+      font-size: 13px;
+      margin: 14px 0 10px;
+      letter-spacing: 0.5px;
+    }
+    .queue-vis {
+      display: flex;
+      gap: 5px;
+      justify-content: center;
+      min-height: 24px;
+      margin-bottom: 4px;
+    }
+    .q-seg {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid #1a1b41;
+    }
+    .q-labels {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1a1b41;
+      padding: 0 6px;
+      margin-bottom: auto;
+    }
+    .warn-pill {
+      background: #dc2626;
+      color: #ffffff;
+      border: 2px solid #1a1b41;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-top: 16px;
+      text-align: center;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="topbar">
+      <button class="btn-home" id="btnHome">HOME SCREEN</button>
+      <div class="banner">WORMSURVE</div>
+      <div style="width: 130px;"></div>
+    </div>
+
+    <div class="main">
+      <div class="arena-wrap" id="arenaWrap">
+        <canvas id="canvas" width="532" height="532"></canvas>
+        <div class="overlay active" id="overlay">
+          <div class="modal" id="modal">
+            <h2 id="modalTitle">WORMSURVE</h2>
+            <p id="modalText">
+              Arrow Keys / WASD to move<br>
+              Eat balls to grow &amp; spawn walls<br>
+              Hit a wall = lose oldest segment!
+            </p>
+            <button class="btn-play" id="btnPlay">START GAME</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="status">
+        <div class="status-hdr">STATUS</div>
+        <div class="timer-box" id="timer">00:00</div>
+
+        <div class="stat-row"><span class="dot red"></span><span id="ballsText">Balls: 0</span></div>
+        <div class="stat-row"><span class="dot yellow"></span><span id="lenText">Length: 3</span></div>
+
+        <div class="queue-title">BODY QUEUE (FIFO)</div>
+        <div class="queue-vis" id="queueVis"></div>
+        <div class="q-labels"><span>front</span><span>rear</span></div>
+
+        <div class="warn-pill">Wall hit = lose oldest</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GRID = 14;
+    const CELL = 38;
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const overlay = document.getElementById('overlay');
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalText = document.getElementById('modalText');
+    const btnPlay = document.getElementById('btnPlay');
+    const btnHome = document.getElementById('btnHome');
+    const arenaWrap = document.getElementById('arenaWrap');
+    const timerEl = document.getElementById('timer');
+    const ballsEl = document.getElementById('ballsText');
+    const lenEl = document.getElementById('lenText');
+    const queueVis = document.getElementById('queueVis');
+
+    let state = 'HOME'; // HOME | PLAYING | GAMEOVER
+    let worm = [];      // Queue (FIFO): index 0 = front (oldest), last = rear (head)
+    let dir = { x: 1, y: 0 };
+    let nextDir = { x: 1, y: 0 };
+    let walls = [];
+    let balls = [];
+    let ballsEaten = 0;
+    let startTime = 0;
+    let elapsedSec = 0;
+    let lastMove = 0;
+    let animFrame = 0;
+
+    function samePos(a, b) { return a.x === b.x && a.y === b.y; }
+
+    function spawnBall() {
+      for (let i = 0; i < 300; i++) {
+        const p = { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) };
+        if (!walls.some(w => samePos(w, p)) && !balls.some(b => samePos(b, p)) && !worm.some(s => samePos(s, p))) {
+          balls.push(p);
+          return;
+        }
+      }
+    }
+
+    function spawnWall() {
+      const head = worm[worm.length - 1];
+      for (let i = 0; i < 300; i++) {
+        const p = { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) };
+        const dist = Math.abs(p.x - head.x) + Math.abs(p.y - head.y);
+        if (dist > 2 && !walls.some(w => samePos(w, p)) && !balls.some(b => samePos(b, p)) && !worm.some(s => samePos(s, p))) {
+          walls.push(p);
+          return;
+        }
+      }
+    }
+
+    function startGame() {
+      const cy = Math.floor(GRID / 2);
+      const cx = Math.floor(GRID / 2) - 1;
+      worm = [{ x: cx - 2, y: cy }, { x: cx - 1, y: cy }, { x: cx, y: cy }];
+      dir = { x: 1, y: 0 };
+      nextDir = { x: 1, y: 0 };
+      walls = [];
+      balls = [];
+      for (let i = 0; i < 3; i++) spawnBall();
+      ballsEaten = 0;
+      startTime = performance.now();
+      elapsedSec = 0;
+      lastMove = performance.now();
+      state = 'PLAYING';
+      overlay.classList.remove('active');
+      overlay.style.display = 'none';
+      updateHUD();
+    }
+
+    function showHome() {
+      state = 'HOME';
+      modal.classList.remove('gameover');
+      modalTitle.textContent = 'WORMSURVE';
+      modalText.innerHTML = 'Arrow Keys / WASD to move<br>Eat balls to grow &amp; spawn walls<br>Hit a wall = lose oldest segment!';
+      btnPlay.textContent = 'START GAME';
+      overlay.style.display = 'flex';
+      overlay.classList.add('active');
+    }
+
+    function showGameOver() {
+      state = 'GAMEOVER';
+      modal.classList.add('gameover');
+      modalTitle.textContent = 'GAME OVER';
+      const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const ss = String(elapsedSec % 60).padStart(2, '0');
+      modalText.innerHTML = `Survival Time: <b>${mm}:${ss}</b><br>Balls Eaten: <b>${ballsEaten}</b>`;
+      btnPlay.textContent = 'PLAY AGAIN';
+      overlay.style.display = 'flex';
+      overlay.classList.add('active');
+    }
+
+    function updateHUD() {
+      const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const ss = String(elapsedSec % 60).padStart(2, '0');
+      timerEl.textContent = `${mm}:${ss}`;
+      ballsEl.textContent = `Balls: ${ballsEaten}`;
+      lenEl.textContent = `Length: ${worm.length}`;
+
+      queueVis.innerHTML = '';
+      const count = Math.min(worm.length, 8);
+      for (let i = 0; i < count; i++) {
+        const d = document.createElement('div');
+        d.className = 'q-seg';
+        d.style.background = i % 2 === 0 ? '#facc15' : '#fb923c';
+        queueVis.appendChild(d);
+      }
+    }
+
+    function step() {
+      if (state !== 'PLAYING' || worm.length === 0) return;
+      dir = nextDir;
+      const head = worm[worm.length - 1];
+      const next = { x: head.x + dir.x, y: head.y + dir.y };
+
+      const hitWall = next.x < 0 || next.x >= GRID || next.y < 0 || next.y >= GRID || walls.some(w => samePos(w, next));
+      if (hitWall) {
+        worm.shift(); // DEQUEUE oldest segment (FIFO)
+        arenaWrap.classList.add('hit');
+        setTimeout(() => arenaWrap.classList.remove('hit'), 180);
+        if (worm.length === 0) showGameOver();
+        updateHUD();
+        return;
+      }
+
+      worm.push(next); // ENQUEUE new head
+      const ballIdx = balls.findIndex(b => samePos(b, next));
+      if (ballIdx !== -1) {
+        balls.splice(ballIdx, 1);
+        ballsEaten++;
+        spawnBall();
+        spawnWall();
+      } else {
+        worm.shift(); // DEQUEUE oldest segment
+      }
+      updateHUD();
+    }
+
+    function draw() {
+      animFrame++;
+      for (let y = 0; y < GRID; y++) {
+        for (let x = 0; x < GRID; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#9cf0b2' : '#6fe393';
+          ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        }
+      }
+
+      // Walls
+      for (const w of walls) {
+        const x = w.x * CELL + 2, y = w.y * CELL + 2, s = CELL - 4;
+        ctx.fillStyle = '#b43e0c';
+        ctx.strokeStyle = '#1a1b41';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, s, s, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#e6aa78';
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + s / 2);
+        ctx.lineTo(x + s - 2, y + s / 2);
+        ctx.stroke();
+      }
+
+      // Balls
+      for (const b of balls) {
+        const cx = b.x * CELL + CELL / 2;
+        const cy = b.y * CELL + CELL / 2 + 2;
+        const r = 11 + (animFrame % 24 < 12 ? 0 : 1);
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#1a1b41';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx - 3, cy - 3, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 10);
+        ctx.lineTo(cx + 5, cy - 16);
+        ctx.stroke();
+      }
+
+      // Worm
+      for (let i = 0; i < worm.length; i++) {
+        const s = worm[i];
+        const cx = s.x * CELL + CELL / 2;
+        const cy = s.y * CELL + CELL / 2;
+        const isHead = i === worm.length - 1;
+
+        if (!isHead) {
+          ctx.fillStyle = i % 2 === 0 ? '#facc15' : '#fb923c';
+          ctx.strokeStyle = '#1a1b41';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // Tongue
+          if (Math.floor(animFrame / 10) % 2 === 0) {
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(cx + dir.x * 15, cy + dir.y * 15);
+            ctx.lineTo(cx + dir.x * 23, cy + dir.y * 23);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#f97316';
+          ctx.strokeStyle = '#1a1b41';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Eyes
+          let e1 = { x: cx - 5, y: cy - 5 }, e2 = { x: cx + 5, y: cy - 5 };
+          if (dir.x === 1) { e1 = { x: cx + 4, y: cy - 6 }; e2 = { x: cx + 4, y: cy + 6 }; }
+          else if (dir.x === -1) { e1 = { x: cx - 4, y: cy - 6 }; e2 = { x: cx - 4, y: cy + 6 }; }
+          else if (dir.y === 1) { e1 = { x: cx - 6, y: cy + 4 }; e2 = { x: cx + 6, y: cy + 4 }; }
+          for (const e of [e1, e2]) {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.arc(e.x, e.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#1a1b41';
+            ctx.beginPath(); ctx.arc(e.x, e.y, 2, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+    }
+
+    function loop(now) {
+      if (state === 'PLAYING') {
+        elapsedSec = Math.floor((now - startTime) / 1000);
+        if (now - lastMove >= 170) {
+          lastMove = now;
+          step();
+        } else {
+          updateHUD();
+        }
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (state === 'PLAYING') {
+        if ((e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') && dir.y !== 1) nextDir = { x: 0, y: -1 };
+        else if ((e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') && dir.y !== -1) nextDir = { x: 0, y: 1 };
+        else if ((e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') && dir.x !== 1) nextDir = { x: -1, y: 0 };
+        else if ((e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') && dir.x !== -1) nextDir = { x: 1, y: 0 };
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        startGame();
+      }
+    });
+
+    btnPlay.addEventListener('click', startGame);
+    btnHome.addEventListener('click', showHome);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
